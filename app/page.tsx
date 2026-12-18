@@ -114,13 +114,13 @@ export default function Home() {
   }, [supabase]);
 
   useEffect(() => {
-    if (!user) { setProfile(null); setConversations([]); setSelected(null); return; }
+    if (!user) return;
     void loadProfile(user);
     void loadConversations();
   }, [user, loadProfile, loadConversations]);
 
   useEffect(() => {
-    if (!supabase || !selected || !user) { setMessages([]); return; }
+    if (!supabase || !selected || !user) return;
     let alive = true;
     const fetchMessages = async () => {
       const { data, error } = await supabase.from("messages").select("*").eq("conversation_id", selected.id).is("deleted_at", null).order("created_at", { ascending: true }).limit(100);
@@ -197,6 +197,10 @@ export default function Home() {
   async function signOut() {
     await supabase?.auth.signOut();
     setUser(null);
+    setProfile(null);
+    setConversations([]);
+    setSelected(null);
+    setMessages([]);
   }
 
   if (!supabase) return <main className="setup-screen"><div className="setup-card"><div className="brand-mark">d</div><h1>Dinogram</h1><h2>{t.setup}</h2><p>{t.setupSub}</p><code>NEXT_PUBLIC_SUPABASE_URL</code><code>NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY</code></div></main>;
@@ -230,12 +234,12 @@ export default function Home() {
         <div className="side-profile"><div className="avatar">{initials(profile)}</div><div className="profile-copy"><strong>{profile?.display_name || user.email}</strong><span>@{profile?.username || "dinogram_user"}</span></div><span className="online-dot"/></div>
         <div className="sidebar-title">{t.chats}<span>{conversations.length}</span></div>
         {showSearch && <div className="search-panel"><input value={search} onChange={(e) => void findPeople(e.target.value)} placeholder={t.search}/>{people.map((person) => <button className="person-result" key={person.id} onClick={() => void startConversation(person)}><span className="avatar small">{initials(person)}</span><span><b>{person.display_name || person.username}</b><small>@{person.username || "user"}</small></span></button>)}{search.length > 1 && people.length === 0 && <small className="no-results">{t.noUser}</small>}</div>}
-        <div className="chat-list">{conversations.map((chat) => <button key={chat.id} className={selected?.id === chat.id ? "chat-row active" : "chat-row"} onClick={() => setSelected(chat)}><span className="avatar">{initials({ display_name: chat.title || "D" })}</span><span className="chat-row-copy"><b>{chat.title || "Private conversation"}</b><small>{new Date(chat.updated_at).toLocaleDateString()}</small></span><span className="chat-arrow">›</span></button>)}{conversations.length === 0 && <div className="empty-sidebar"><div className="empty-icon">✳</div><b>{t.empty}</b><p>{t.emptySub}</p><button onClick={() => setShowSearch(true)}>{t.newChat}</button></div>}</div>
+        <div className="chat-list">{conversations.map((chat) => <button key={chat.id} className={selected?.id === chat.id ? "chat-row active" : "chat-row"} onClick={() => { setMessages([]); setSelected(chat); }}><span className="avatar">{initials({ display_name: chat.title || "D" })}</span><span className="chat-row-copy"><b>{chat.title || "Private conversation"}</b><small>{new Date(chat.updated_at).toLocaleDateString()}</small></span><span className="chat-arrow">›</span></button>)}{conversations.length === 0 && <div className="empty-sidebar"><div className="empty-icon">✳</div><b>{t.empty}</b><p>{t.emptySub}</p><button onClick={() => setShowSearch(true)}>{t.newChat}</button></div>}</div>
         <footer className="side-footer"><div className="language-picker compact">{languages.map((item) => <button key={item.code} className={language === item.code ? "lang active" : "lang"} onClick={() => setLanguage(item.code as Language)}>{item.label}</button>)}</div><span>Dinogram · 0.1</span></footer>
       </aside>
       <section className={selected ? "chat-area" : "chat-area chat-empty"}>
         {selected ? <>
-          <header className="chat-header"><button className="back-button" onClick={() => setSelected(null)}>{t.back}</button><div className="avatar header-avatar">{initials({ display_name: selectedOther })}</div><div className="header-copy"><strong>{activeTitle}</strong><span><i/> {t.online}</span></div><div className="call-actions"><button title="Voice call" onClick={() => setNotice("Səsli zəng funksiyası növbəti mərhələdə əlavə olunacaq.")}>⌕</button><button title="Video call" onClick={() => setNotice("Video zəng funksiyası növbəti mərhələdə əlavə olunacaq.")}>▣</button></div></header>
+          <header className="chat-header"><button className="back-button" onClick={() => { setMessages([]); setSelected(null); }}>{t.back}</button><div className="avatar header-avatar">{initials({ display_name: selectedOther })}</div><div className="header-copy"><strong>{activeTitle}</strong><span><i/> {t.online}</span></div><div className="call-actions"><button title="Voice call" onClick={() => setNotice("Səsli zəng funksiyası növbəti mərhələdə əlavə olunacaq.")}>⌕</button><button title="Video call" onClick={() => setNotice("Video zəng funksiyası növbəti mərhələdə əlavə olunacaq.")}>▣</button></div></header>
           <div className="message-wall"><div className="wall-date">DINOGRAM · PRIVATE CHAT</div>{messages.map((message) => <div key={message.id} className={message.sender_id === user.id ? "message-line own" : "message-line"}><div className="bubble">{message.body}<time>{new Date(message.created_at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}{message.sender_id === user.id ? "  ✓" : ""}</time></div></div>)}{messages.length === 0 && <div className="first-message"><span>✳</span><b>Say hello!</b><small>Your conversation starts here.</small></div>}</div>
           {notice && <div className="inline-notice">{notice}<button onClick={() => setNotice("")}>×</button></div>}
           <form className="composer" onSubmit={sendMessage}><button type="button" className="composer-tool" title="Attach file" onClick={() => setNotice("Fayl, şəkil və səs göndərmə növbəti mərhələdə əlavə olunacaq.")}>＋</button><input value={draft} onChange={(e) => setDraft(e.target.value)} placeholder={t.message}/><button type="button" className="composer-tool emoji" title="Emoji" onClick={() => setDraft((value) => value + " 😊")}>☺</button><button className="send-button" disabled={!draft.trim()} aria-label={t.send}>➤</button></form>
