@@ -20,6 +20,8 @@ type ChatMessage = {
   sender_id: string;
   body: string | null;
   message_type: string;
+  reply_to_id?: string | null;
+  edited_at?: string | null;
   created_at: string;
   attachment_url?: string;
   attachment_name?: string;
