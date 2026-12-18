@@ -59,6 +59,7 @@ jobs:
 
           echo "$ANDROID_KEYSTORE_BASE64" | base64 --decode > android/app/dinogram-release.jks
           python3 - <<'PY'
+          import re
           from pathlib import Path
           path = Path("android/app/build.gradle")
           source = path.read_text()
@@ -74,9 +75,18 @@ jobs:
 
           """
           if "signingConfigs {" not in source:
+              if "    buildTypes {" not in source:
+                  raise SystemExit("Could not find Android buildTypes block")
               source = source.replace("    buildTypes {", signing + "    buildTypes {", 1)
           if "signingConfig signingConfigs.release" not in source:
-              source = source.replace("        release {", "        release {\n            signingConfig signingConfigs.release", 1)
+              source, count = re.subn(
+                  r"(buildTypes\s*\{\s*release\s*\{)",
+                  r"\1\n            signingConfig signingConfigs.release",
+                  source,
+                  count=1,
+              )
+              if count != 1:
+                  raise SystemExit("Could not find buildTypes.release block to configure signing")
           path.write_text(source)
           PY
           cd android
