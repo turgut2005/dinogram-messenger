@@ -56,3 +56,13 @@ button{cursor:pointer}
 .profile-form-actions .primary-button{padding:12px 18px}
 .secondary-button{border:1px solid #dce9e0;background:white;color:#638373;border-radius:12px;padding:11px 16px;font-weight:700;font-size:12px}
 @media(max-width:760px){.profile-modal{padding:21px;border-radius:20px}.profile-open{padding:16px 20px}}
+
+
+/* Profile photo uploads */
+.avatar{position:relative;overflow:hidden}
+.avatar-image{display:block;width:100%;height:100%;object-fit:cover;border-radius:inherit}
+.avatar-upload-row{display:flex;align-items:center;gap:12px;flex-wrap:wrap;padding:12px;border:1px solid #e4efe7;border-radius:14px;background:#f4faf6}
+.avatar-preview{width:56px;height:56px;border-radius:18px;flex:none}
+.avatar-file-label{display:grid;gap:6px;font-size:12px;font-weight:700;color:#47645a;flex:1;min-width:150px}
+.avatar-file-label input{font-size:11px;padding:8px;background:white}
+.avatar-upload-row>small{width:100%;font-size:10px;color:#91a198;margin-left:68px}
