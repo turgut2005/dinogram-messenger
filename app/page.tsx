@@ -171,7 +171,7 @@ export default function Home() {
   }, [supabase, selected, user]);
 
   useEffect(() => {
-    if (!supabase || !selected || messages.length === 0) { setReactions([]); return; }
+    if (!supabase || !selected || messages.length === 0) return;
     let alive = true;
     const ids = messages.map((message) => message.id);
     void supabase.from("message_reactions").select("message_id,user_id,reaction").in("message_id", ids)
