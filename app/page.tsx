@@ -93,7 +93,17 @@ export default function Home() {
     const ids = (memberships || []).map((item: { conversation_id: string }) => item.conversation_id);
     if (!ids.length) { setConversations([]); return; }
     const { data } = await supabase.from("conversations").select("id,title,is_group,updated_at").in("id", ids).order("updated_at", { ascending: false });
-    setConversations((data || []) as Conversation[]);
+    const { data: participants } = await supabase.from("conversation_participants").select("conversation_id,user_id").in("conversation_id", ids).neq("user_id", user.id);
+    const otherIds = Array.from(new Set((participants || []).map((item: { user_id: string }) => item.user_id)));
+    const { data: otherProfiles } = otherIds.length
+      ? await supabase.from("profiles").select("id,display_name,username").in("id", otherIds)
+      : { data: [] as { id: string; display_name: string | null; username: string | null }[] };
+    const names = new Map((otherProfiles || []).map((person: { id: string; display_name: string | null; username: string | null }) => [person.id, person.display_name || person.username || "Dinogram user"]));
+    const participantByChat = new Map((participants || []).map((item: { conversation_id: string; user_id: string }) => [item.conversation_id, item.user_id]));
+    setConversations((data || []).map((chat: Conversation) => ({
+      ...chat,
+      title: chat.title || names.get(participantByChat.get(chat.id) || "") || "Private conversation"
+    })));
   }, [supabase, user]);
 
   useEffect(() => {
