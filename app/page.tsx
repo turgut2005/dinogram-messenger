@@ -1,0 +1,237 @@
+"use client";
+
+import { FormEvent, useCallback, useEffect, useMemo, useState } from "react";
+import { getSupabase } from "@/lib/supabase";
+import type { User } from "@supabase/supabase-js";
+
+type Profile = {
+  id: string;
+  username: string | null;
+  display_name: string | null;
+  avatar_url: string | null;
+  bio?: string;
+  is_online?: boolean;
+};
+
+type ChatMessage = {
+  id: string;
+  conversation_id: string;
+  sender_id: string;
+  body: string | null;
+  message_type: string;
+  created_at: string;
+};
+
+type Conversation = {
+  id: string;
+  title: string | null;
+  is_group: boolean;
+  updated_at: string;
+};
+
+const languages = [
+  { code: "az", label: "AZ", title: "Azərbaycan" },
+  { code: "uz", label: "UZ", title: "O‘zbek" },
+  { code: "tr", label: "TR", title: "Türkçe" },
+  { code: "en", label: "EN", title: "English" },
+  { code: "ru", label: "RU", title: "Русский" },
+  { code: "ar", label: "AR", title: "العربية" }
+];
+
+const copy = {
+  az: { welcome: "Dinogram-a xoş gəlmisən", subtitle: "Dünyanla əlaqədə qal.", email: "E-poçt ünvanı", password: "Şifrə", name: "Adın", login: "Daxil ol", signup: "Hesab yarat", switchIn: "Artıq hesabın var? Daxil ol", switchUp: "Hesabın yoxdur? Qeydiyyatdan keç", chats: "Söhbətlər", search: "İstifadəçi axtar", empty: "Hələ söhbətin yoxdur", emptySub: "Yeni söhbət başlatmaq üçün istifadəçi axtar.", message: "Mesaj yaz...", send: "Göndər", logout: "Çıxış", online: "onlayn", setup: "Supabase bağlantısı qurulmayıb", setupSub: ".env.local faylında Supabase URL və Publishable Key əlavə et.", back: "Geri", newChat: "Yeni söhbət", noUser: "İstifadəçi tapılmadı", loading: "Yüklənir...", select: "Söhbət seç və ya yenisini başlat" },
+  uz: { welcome: "Dinogram-ga xush kelibsiz", subtitle: "Dunyongiz bilan aloqada qoling.", email: "Elektron pochta", password: "Parol", name: "Ismingiz", login: "Kirish", signup: "Hisob yaratish", switchIn: "Hisobingiz bormi? Kirish", switchUp: "Hisobingiz yo‘qmi? Ro‘yxatdan o‘ting", chats: "Suhbatlar", search: "Foydalanuvchini qidirish", empty: "Hozircha suhbat yo‘q", emptySub: "Yangi suhbat boshlash uchun foydalanuvchi qidiring.", message: "Xabar yozing...", send: "Yuborish", logout: "Chiqish", online: "onlayn", setup: "Supabase ulanmagan", setupSub: ".env.local fayliga Supabase URL va Publishable Key kiriting.", back: "Orqaga", newChat: "Yangi suhbat", noUser: "Foydalanuvchi topilmadi", loading: "Yuklanmoqda...", select: "Suhbatni tanlang yoki yangisini boshlang" },
+  tr: { welcome: "Dinogram'a hoş geldin", subtitle: "Dünyanla bağlantıda kal.", email: "E-posta adresi", password: "Şifre", name: "Adın", login: "Giriş yap", signup: "Hesap oluştur", switchIn: "Hesabın var mı? Giriş yap", switchUp: "Hesabın yok mu? Kayıt ol", chats: "Sohbetler", search: "Kullanıcı ara", empty: "Henüz sohbetin yok", emptySub: "Yeni sohbet başlatmak için kullanıcı ara.", message: "Mesaj yaz...", send: "Gönder", logout: "Çıkış", online: "çevrimiçi", setup: "Supabase bağlantısı kurulmadı", setupSub: ".env.local dosyasına Supabase URL ve Publishable Key ekle.", back: "Geri", newChat: "Yeni sohbet", noUser: "Kullanıcı bulunamadı", loading: "Yükleniyor...", select: "Sohbet seç veya yeni bir tane başlat" },
+  en: { welcome: "Welcome to Dinogram", subtitle: "Stay connected to your world.", email: "Email address", password: "Password", name: "Your name", login: "Sign in", signup: "Create account", switchIn: "Already have an account? Sign in", switchUp: "New to Dinogram? Create an account", chats: "Chats", search: "Search people", empty: "No conversations yet", emptySub: "Search for someone to start a conversation.", message: "Write a message...", send: "Send", logout: "Sign out", online: "online", setup: "Supabase is not connected", setupSub: "Add your Supabase URL and Publishable Key to .env.local.", back: "Back", newChat: "New chat", noUser: "No user found", loading: "Loading...", select: "Choose a chat or start a new one" },
+  ru: { welcome: "Добро пожаловать в Dinogram", subtitle: "Оставайтесь на связи с миром.", email: "Электронная почта", password: "Пароль", name: "Ваше имя", login: "Войти", signup: "Создать аккаунт", switchIn: "Уже есть аккаунт? Войти", switchUp: "Нет аккаунта? Зарегистрироваться", chats: "Чаты", search: "Поиск пользователей", empty: "Пока нет чатов", emptySub: "Найдите пользователя, чтобы начать общение.", message: "Написать сообщение...", send: "Отправить", logout: "Выйти", online: "в сети", setup: "Supabase не подключён", setupSub: "Добавьте URL Supabase и Publishable Key в .env.local.", back: "Назад", newChat: "Новый чат", noUser: "Пользователь не найден", loading: "Загрузка...", select: "Выберите чат или начните новый" },
+  ar: { welcome: "مرحباً بك في Dinogram", subtitle: "ابقَ على اتصال بعالمك.", email: "البريد الإلكتروني", password: "كلمة المرور", name: "اسمك", login: "تسجيل الدخول", signup: "إنشاء حساب", switchIn: "لديك حساب؟ سجل الدخول", switchUp: "ليس لديك حساب؟ أنشئ حساباً", chats: "المحادثات", search: "ابحث عن مستخدم", empty: "لا توجد محادثات بعد", emptySub: "ابحث عن شخص لبدء محادثة.", message: "اكتب رسالة...", send: "إرسال", logout: "تسجيل الخروج", online: "متصل", setup: "لم يتم ربط Supabase", setupSub: "أضف رابط Supabase ومفتاح النشر إلى .env.local.", back: "رجوع", newChat: "محادثة جديدة", noUser: "لم يتم العثور على مستخدم", loading: "جار التحميل...", select: "اختر محادثة أو ابدأ واحدة جديدة" }
+} as const;
+
+type Language = keyof typeof copy;
+
+function initials(profile?: Profile | null) {
+  const text = profile?.display_name || profile?.username || "D";
+  return text.slice(0, 1).toUpperCase();
+}
+
+export default function Home() {
+  const supabase = getSupabase();
+  const [language, setLanguage] = useState<Language>("az");
+  const t = copy[language];
+  const [user, setUser] = useState<User | null>(null);
+  const [profile, setProfile] = useState<Profile | null>(null);
+  const [mode, setMode] = useState<"login" | "signup">("signup");
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [displayName, setDisplayName] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [notice, setNotice] = useState("");
+  const [conversations, setConversations] = useState<Conversation[]>([]);
+  const [selected, setSelected] = useState<Conversation | null>(null);
+  const [messages, setMessages] = useState<ChatMessage[]>([]);
+  const [draft, setDraft] = useState("");
+  const [search, setSearch] = useState("");
+  const [people, setPeople] = useState<Profile[]>([]);
+  const [showSearch, setShowSearch] = useState(false);
+
+  const rtl = language === "ar";
+
+  const loadProfile = useCallback(async (current: User) => {
+    if (!supabase) return;
+    const { data } = await supabase.from("profiles").select("*").eq("id", current.id).maybeSingle();
+    if (data) setProfile(data as Profile);
+    else {
+      const fallback = { id: current.id, display_name: current.user_metadata?.display_name || current.email?.split("@")[0] || "Dinogram user", preferred_language: language };
+      const { data: created } = await supabase.from("profiles").upsert(fallback).select("*").single();
+      if (created) setProfile(created as Profile);
+    }
+  }, [supabase, language]);
+
+  const loadConversations = useCallback(async () => {
+    if (!supabase || !user) return;
+    const { data: memberships } = await supabase.from("conversation_participants").select("conversation_id").eq("user_id", user.id);
+    const ids = (memberships || []).map((item: { conversation_id: string }) => item.conversation_id);
+    if (!ids.length) { setConversations([]); return; }
+    const { data } = await supabase.from("conversations").select("id,title,is_group,updated_at").in("id", ids).order("updated_at", { ascending: false });
+    setConversations((data || []) as Conversation[]);
+  }, [supabase, user]);
+
+  useEffect(() => {
+    if (!supabase) return;
+    supabase.auth.getSession().then(({ data }) => setUser(data.session?.user ?? null));
+    const { data: listener } = supabase.auth.onAuthStateChange((_event, session) => setUser(session?.user ?? null));
+    return () => listener.subscription.unsubscribe();
+  }, [supabase]);
+
+  useEffect(() => {
+    if (!user) { setProfile(null); setConversations([]); setSelected(null); return; }
+    void loadProfile(user);
+    void loadConversations();
+  }, [user, loadProfile, loadConversations]);
+
+  useEffect(() => {
+    if (!supabase || !selected || !user) { setMessages([]); return; }
+    let alive = true;
+    const fetchMessages = async () => {
+      const { data, error } = await supabase.from("messages").select("*").eq("conversation_id", selected.id).is("deleted_at", null).order("created_at", { ascending: true }).limit(100);
+      if (alive && !error) setMessages((data || []) as ChatMessage[]);
+    };
+    void fetchMessages();
+    const channel = supabase.channel("dinogram-chat-" + selected.id)
+      .on("postgres_changes", { event: "INSERT", schema: "public", table: "messages", filter: "conversation_id=eq." + selected.id }, (payload) => {
+        const incoming = payload.new as ChatMessage;
+        setMessages((current) => current.some((item) => item.id === incoming.id) ? current : [...current, incoming]);
+      }).subscribe();
+    return () => { alive = false; void supabase.removeChannel(channel); };
+  }, [supabase, selected, user]);
+
+  const activeTitle = useMemo(() => selected?.title || t.chats, [selected, t.chats]);
+
+  async function authenticate(event: FormEvent) {
+    event.preventDefault();
+    if (!supabase) return;
+    setBusy(true); setNotice("");
+    try {
+      if (mode === "signup") {
+        const { data, error } = await supabase.auth.signUp({ email, password, options: { data: { display_name: displayName || email.split("@")[0] } } });
+        if (error) throw error;
+        if (data.user && !data.session) setNotice("Qeydiyyat tamamlandı. E-poçtunu təsdiqlə, sonra daxil ol.");
+        else setNotice("Hesab yaradıldı.");
+      } else {
+        const { error } = await supabase.auth.signInWithPassword({ email, password });
+        if (error) throw error;
+      }
+    } catch (error) { setNotice(error instanceof Error ? error.message : "Xəta baş verdi."); }
+    finally { setBusy(false); }
+  }
+
+  async function findPeople(value: string) {
+    setSearch(value);
+    if (!supabase || !user || value.trim().length < 2) { setPeople([]); return; }
+    const { data } = await supabase.from("profiles").select("id,username,display_name,avatar_url,is_online").or("username.ilike.%"+value+"%,display_name.ilike.%"+value+"%").neq("id", user.id).limit(12);
+    setPeople((data || []) as Profile[]);
+  }
+
+  async function startConversation(person: Profile) {
+    if (!supabase || !user) return;
+    setBusy(true); setNotice("");
+    const { data: existingMemberships } = await supabase.from("conversation_participants").select("conversation_id").eq("user_id", user.id);
+    const ids = (existingMemberships || []).map((item: { conversation_id: string }) => item.conversation_id);
+    if (ids.length) {
+      const { data: shared } = await supabase.from("conversation_participants").select("conversation_id").eq("user_id", person.id).in("conversation_id", ids);
+      if (shared?.length) {
+        const { data: existing } = await supabase.from("conversations").select("id,title,is_group,updated_at").eq("id", shared[0].conversation_id).eq("is_group", false).maybeSingle();
+        if (existing) { setSelected(existing as Conversation); setShowSearch(false); setBusy(false); return; }
+      }
+    }
+    const { data: conversation, error } = await supabase.from("conversations").insert({ is_group: false, created_by: user.id }).select("*").single();
+    if (error || !conversation) { setNotice(error?.message || "Söhbət yaradıla bilmədi."); setBusy(false); return; }
+    const { error: memberError } = await supabase.from("conversation_participants").insert([{ conversation_id: conversation.id, user_id: user.id, role: "owner" }, { conversation_id: conversation.id, user_id: person.id, role: "member" }]);
+    if (memberError) { setNotice(memberError.message); setBusy(false); return; }
+    const newConversation = conversation as Conversation;
+    setConversations((current) => [newConversation, ...current]);
+    setSelected(newConversation); setShowSearch(false); setPeople([]); setSearch(""); setBusy(false);
+  }
+
+  async function sendMessage(event: FormEvent) {
+    event.preventDefault();
+    const body = draft.trim();
+    if (!supabase || !user || !selected || !body) return;
+    setDraft("");
+    const { data, error } = await supabase.from("messages").insert({ conversation_id: selected.id, sender_id: user.id, message_type: "text", body }).select("*").single();
+    if (error) { setDraft(body); setNotice(error.message); return; }
+    if (data) setMessages((current) => current.some((item) => item.id === data.id) ? current : [...current, data as ChatMessage]);
+    await supabase.from("conversations").update({ updated_at: new Date().toISOString() }).eq("id", selected.id);
+    void loadConversations();
+  }
+
+  async function signOut() {
+    await supabase?.auth.signOut();
+    setUser(null);
+  }
+
+  if (!supabase) return <main className="setup-screen"><div className="setup-card"><div className="brand-mark">d</div><h1>Dinogram</h1><h2>{t.setup}</h2><p>{t.setupSub}</p><code>NEXT_PUBLIC_SUPABASE_URL</code><code>NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY</code></div></main>;
+
+  if (!user) return (
+    <main className="auth-screen" dir={rtl ? "rtl" : "ltr"}>
+      <div className="auth-art"><div className="orbit orbit-one"/><div className="orbit orbit-two"/><div className="dino">d</div><div className="art-caption"><strong>Dinogram</strong><span>{t.subtitle}</span></div></div>
+      <section className="auth-panel">
+        <div className="language-picker">{languages.map((item) => <button key={item.code} className={language === item.code ? "lang active" : "lang"} onClick={() => setLanguage(item.code as Language)} title={item.title}>{item.label}</button>)}</div>
+        <div className="auth-content"><div className="mini-brand"><span className="mini-dino">d</span><span>Dinogram</span></div><p className="eyebrow">YOUR WORLD, CONNECTED</p><h1>{t.welcome}</h1><p className="muted">{t.subtitle}</p>
+          <form onSubmit={authenticate} className="auth-form">
+            {mode === "signup" && <label>{t.name}<input value={displayName} onChange={(e) => setDisplayName(e.target.value)} placeholder="Dinogram" autoComplete="name"/></label>}
+            <label>{t.email}<input type="email" value={email} onChange={(e) => setEmail(e.target.value)} required autoComplete="email" placeholder="name@example.com"/></label>
+            <label>{t.password}<input type="password" value={password} onChange={(e) => setPassword(e.target.value)} minLength={6} required autoComplete={mode === "login" ? "current-password" : "new-password"} placeholder="••••••••"/></label>
+            <button className="primary-button" disabled={busy}>{busy ? t.loading : mode === "login" ? t.login : t.signup}</button>
+          </form>
+          {notice && <p className="notice">{notice}</p>}
+          <button className="switch-mode" onClick={() => { setMode(mode === "login" ? "signup" : "login"); setNotice(""); }}>{mode === "login" ? t.switchUp : t.switchIn}</button>
+          <div className="auth-foot">PRIVATE CONVERSATIONS · ONE WORLD</div>
+        </div>
+      </section>
+    </main>
+  );
+
+  const selectedOther = selected?.title || "Dinogram user";
+
+  return (
+    <main className="messenger" dir={rtl ? "rtl" : "ltr"}>
+      <aside className={selected ? "sidebar mobile-hidden" : "sidebar"}>
+        <header className="side-header"><div className="brand-lockup"><span className="brand-small">d</span><span>Dinogram</span></div><div className="side-actions"><button title={t.newChat} onClick={() => setShowSearch(!showSearch)}>＋</button><button title={t.logout} onClick={signOut}>↗</button></div></header>
+        <div className="side-profile"><div className="avatar">{initials(profile)}</div><div className="profile-copy"><strong>{profile?.display_name || user.email}</strong><span>@{profile?.username || "dinogram_user"}</span></div><span className="online-dot"/></div>
+        <div className="sidebar-title">{t.chats}<span>{conversations.length}</span></div>
+        {showSearch && <div className="search-panel"><input value={search} onChange={(e) => void findPeople(e.target.value)} placeholder={t.search}/>{people.map((person) => <button className="person-result" key={person.id} onClick={() => void startConversation(person)}><span className="avatar small">{initials(person)}</span><span><b>{person.display_name || person.username}</b><small>@{person.username || "user"}</small></span></button>)}{search.length > 1 && people.length === 0 && <small className="no-results">{t.noUser}</small>}</div>}
+        <div className="chat-list">{conversations.map((chat) => <button key={chat.id} className={selected?.id === chat.id ? "chat-row active" : "chat-row"} onClick={() => setSelected(chat)}><span className="avatar">{initials({ display_name: chat.title || "D" })}</span><span className="chat-row-copy"><b>{chat.title || "Private conversation"}</b><small>{new Date(chat.updated_at).toLocaleDateString()}</small></span><span className="chat-arrow">›</span></button>)}{conversations.length === 0 && <div className="empty-sidebar"><div className="empty-icon">✳</div><b>{t.empty}</b><p>{t.emptySub}</p><button onClick={() => setShowSearch(true)}>{t.newChat}</button></div>}</div>
+        <footer className="side-footer"><div className="language-picker compact">{languages.map((item) => <button key={item.code} className={language === item.code ? "lang active" : "lang"} onClick={() => setLanguage(item.code as Language)}>{item.label}</button>)}</div><span>Dinogram · 0.1</span></footer>
+      </aside>
+      <section className={selected ? "chat-area" : "chat-area chat-empty"}>
+        {selected ? <>
+          <header className="chat-header"><button className="back-button" onClick={() => setSelected(null)}>{t.back}</button><div className="avatar header-avatar">{initials({ display_name: selectedOther })}</div><div className="header-copy"><strong>{activeTitle}</strong><span><i/> {t.online}</span></div><div className="call-actions"><button title="Voice call" onClick={() => setNotice("Səsli zəng funksiyası növbəti mərhələdə əlavə olunacaq.")}>⌕</button><button title="Video call" onClick={() => setNotice("Video zəng funksiyası növbəti mərhələdə əlavə olunacaq.")}>▣</button></div></header>
+          <div className="message-wall"><div className="wall-date">DINOGRAM · PRIVATE CHAT</div>{messages.map((message) => <div key={message.id} className={message.sender_id === user.id ? "message-line own" : "message-line"}><div className="bubble">{message.body}<time>{new Date(message.created_at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}{message.sender_id === user.id ? "  ✓" : ""}</time></div></div>)}{messages.length === 0 && <div className="first-message"><span>✳</span><b>Say hello!</b><small>Your conversation starts here.</small></div>}</div>
+          {notice && <div className="inline-notice">{notice}<button onClick={() => setNotice("")}>×</button></div>}
+          <form className="composer" onSubmit={sendMessage}><button type="button" className="composer-tool" title="Attach file" onClick={() => setNotice("Fayl, şəkil və səs göndərmə növbəti mərhələdə əlavə olunacaq.")}>＋</button><input value={draft} onChange={(e) => setDraft(e.target.value)} placeholder={t.message}/><button type="button" className="composer-tool emoji" title="Emoji" onClick={() => setDraft((value) => value + " 😊")}>☺</button><button className="send-button" disabled={!draft.trim()} aria-label={t.send}>➤</button></form>
+        </> : <div className="welcome-empty"><div className="welcome-emblem">d</div><h1>Dinogram</h1><p>{t.select}</p><button onClick={() => setShowSearch(true)}>＋ {t.newChat}</button><div className="wall-decoration">✳　✧　❋　✦　✳</div></div>}
+      </section>
+    </main>
+  );
+}
