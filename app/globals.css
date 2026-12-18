@@ -140,3 +140,13 @@ button{cursor:pointer}
  .send-button{width:40px;height:40px}
  .welcome-empty{padding:25px 18px}
 }
+
+
+/* Telegram-style message reaction chips */
+.message-reactions{display:flex;flex-wrap:wrap;gap:5px;margin-top:7px}
+.reaction-chip{display:inline-flex;align-items:center;gap:4px;border:1px solid rgba(31,153,112,.18);border-radius:999px;background:rgba(255,255,255,.78);padding:3px 8px;font-size:13px;line-height:1.2;cursor:pointer;color:inherit;transition:transform .15s ease,background .15s ease,border-color .15s ease}
+.reaction-chip:active{transform:scale(.94)}
+.reaction-chip.selected{background:#d9f7e9;border-color:#42b98b;box-shadow:0 0 0 1px rgba(66,185,139,.12)}
+.reaction-chip small{font-size:10px;font-weight:700;color:#287c60}
+.message-line.own .reaction-chip{background:rgba(255,255,255,.9)}
+.message-line.own .reaction-chip.selected{background:#c9f3df;border-color:#32a879}
