@@ -21,6 +21,8 @@ type ChatMessage = {
   body: string | null;
   message_type: string;
   created_at: string;
+  attachment_url?: string;
+  attachment_name?: string;
 };
 
 type Conversation = {
@@ -90,6 +92,8 @@ export default function Home() {
   const [profileLanguage, setProfileLanguage] = useState<Language>("az");
   const [profileSaving, setProfileSaving] = useState(false);
   const [avatarFile, setAvatarFile] = useState<File | null>(null);
+  const [mediaBusy, setMediaBusy] = useState(false);
+  const [mediaInputKey, setMediaInputKey] = useState(0);
   const pl = profileLabels[language];
 
   const rtl = language === "ar";
@@ -161,6 +165,26 @@ export default function Home() {
 
   const activeTitle = useMemo(() => selected?.title || t.chats, [selected, t.chats]);
 
+  useEffect(() => {
+    if (!supabase || !user) return;
+    const mediaMessages = messages.filter((message) => ["image", "video", "file"].includes(message.message_type));
+    if (!mediaMessages.length) return;
+    let alive = true;
+    const loadMediaUrls = async () => {
+      const updated = await Promise.all(mediaMessages.map(async (message) => {
+        try {
+          const meta = JSON.parse(message.body || "{}") as { path?: string; name?: string };
+          if (!meta.path) return message;
+          const { data } = await supabase.storage.from("chat-media").createSignedUrl(meta.path, 3600);
+          return { ...message, attachment_url: data?.signedUrl, attachment_name: meta.name || "Attachment" };
+        } catch { return message; }
+      }));
+      if (alive) setMessages((current) => current.map((item) => updated.find((entry) => entry.id === item.id) || item));
+    };
+    void loadMediaUrls();
+    return () => { alive = false; };
+  }, [supabase, user, messages.map((message) => message.id + message.body).join("|")]);
+
   async function authenticate(event: FormEvent) {
     event.preventDefault();
     if (!supabase) return;
@@ -205,6 +229,34 @@ export default function Home() {
     const newConversation = { ...(conversation as Conversation), title: person.display_name || person.username || "Dinogram user" };
     setConversations((current) => [newConversation, ...current]);
     setSelected(newConversation); setShowSearch(false); setPeople([]); setSearch(""); setBusy(false);
+  }
+
+  async function sendMedia(event: React.ChangeEvent<HTMLInputElement>) {
+    const file = event.target.files?.[0];
+    event.target.value = "";
+    if (!file || !supabase || !user || !selected) return;
+    if (file.size > 20 * 1024 * 1024) { setNotice("Faylın ölçüsü 20 MB-dan çox ola bilməz."); return; }
+    const allowed = file.type.startsWith("image/") && ["image/jpeg", "image/png", "image/webp", "image/gif"].includes(file.type)
+      || file.type.startsWith("video/") && ["video/mp4", "video/webm"].includes(file.type)
+      || ["application/pdf", "text/plain", "application/msword", "application/vnd.openxmlformats-officedocument.wordprocessingml.document", "application/vnd.ms-excel", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"].includes(file.type);
+    if (!allowed) { setNotice("Yalnız şəkil, MP4/WEBM video, PDF, TXT, DOC və XLS faylları göndərilə bilər."); return; }
+    setMediaBusy(true); setNotice("");
+    const extension = file.name.includes(".") ? file.name.split(".").pop()?.toLowerCase() || "bin" : "bin";
+    const path = `${selected.id}/${user.id}/${crypto.randomUUID()}.${extension}`;
+    const { error: uploadError } = await supabase.storage.from("chat-media").upload(path, file, { upsert: false, contentType: file.type });
+    if (uploadError) { setMediaBusy(false); setNotice(uploadError.message); return; }
+    const kind = file.type.startsWith("image/") ? "image" : file.type.startsWith("video/") ? "video" : "file";
+    const body = JSON.stringify({ path, name: file.name });
+    const { data: message, error: messageError } = await supabase.from("messages").insert({ conversation_id: selected.id, sender_id: user.id, message_type: kind, body }).select("*").single();
+    if (messageError || !message) {
+      await supabase.storage.from("chat-media").remove([path]);
+      setMediaBusy(false); setNotice(messageError?.message || "Fayl göndərilmədi."); return;
+    }
+    const { error: attachmentError } = await supabase.from("message_attachments").insert({ message_id: message.id, storage_path: path, file_name: file.name, mime_type: file.type, file_size: file.size });
+    if (attachmentError) setNotice("Fayl göndərildi, lakin əlavə məlumat saxlanmadı: " + attachmentError.message);
+    const { data: signed } = await supabase.storage.from("chat-media").createSignedUrl(path, 3600);
+    setMessages((current) => [...current.filter((item) => item.id !== message.id), { ...(message as ChatMessage), attachment_url: signed?.signedUrl, attachment_name: file.name }]);
+    setMediaBusy(false); void loadConversations();
   }
 
   async function sendMessage(event: FormEvent) {
@@ -328,9 +380,9 @@ export default function Home() {
       <section className={selected ? "chat-area" : "chat-area chat-empty"}>
         {selected ? <>
           <header className="chat-header"><button className="back-button" onClick={() => { setMessages([]); setSelected(null); }}>{t.back}</button><div className="avatar header-avatar">{initials({ display_name: selectedOther })}</div><div className="header-copy"><strong>{activeTitle}</strong><span><i/> {t.online}</span></div><div className="call-actions"><button title="Voice call" onClick={() => setNotice("Səsli zəng funksiyası növbəti mərhələdə əlavə olunacaq.")}>⌕</button><button title="Video call" onClick={() => setNotice("Video zəng funksiyası növbəti mərhələdə əlavə olunacaq.")}>▣</button></div></header>
-          <div className="message-wall"><div className="wall-date">DINOGRAM · PRIVATE CHAT</div>{messages.map((message) => <div key={message.id} className={message.sender_id === user.id ? "message-line own" : "message-line"}><div className="bubble">{message.body}<time>{new Date(message.created_at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}{message.sender_id === user.id ? "  ✓" : ""}</time></div></div>)}{messages.length === 0 && <div className="first-message"><span>✳</span><b>Say hello!</b><small>Your conversation starts here.</small></div>}</div>
+          <div className="message-wall"><div className="wall-date">DINOGRAM · PRIVATE CHAT</div>{messages.map((message) => <div key={message.id} className={message.sender_id === user.id ? "message-line own" : "message-line"}><div className="bubble">{["image", "video", "file"].includes(message.message_type) ? <div className="message-attachment">{message.message_type === "image" && message.attachment_url ? <a href={message.attachment_url} target="_blank" rel="noreferrer"><img src={message.attachment_url} alt={message.attachment_name || "Shared image"} /></a> : message.message_type === "video" && message.attachment_url ? <video src={message.attachment_url} controls playsInline /> : null}<a className="attachment-download" href={message.attachment_url || "#"} target="_blank" rel="noreferrer" download={message.attachment_name}>{message.attachment_name || "Fayl yüklənir..."}</a></div> : message.body}<time>{new Date(message.created_at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}{message.sender_id === user.id ? "  ✓" : ""}</time></div></div>)}{messages.length === 0 && <div className="first-message"><span>✳</span><b>Say hello!</b><small>Your conversation starts here.</small></div>}</div>
           {notice && <div className="inline-notice">{notice}<button onClick={() => setNotice("")}>×</button></div>}
-          <form className="composer" onSubmit={sendMessage}><button type="button" className="composer-tool" title="Attach file" onClick={() => setNotice("Fayl, şəkil və səs göndərmə növbəti mərhələdə əlavə olunacaq.")}>＋</button><input value={draft} onChange={(e) => setDraft(e.target.value)} placeholder={t.message}/><button type="button" className="composer-tool emoji" title="Emoji" onClick={() => setDraft((value) => value + " 😊")}>☺</button><button className="send-button" disabled={!draft.trim()} aria-label={t.send}>➤</button></form>
+          <form className="composer" onSubmit={sendMessage}><label className="composer-tool attach-label" title="Şəkil, video və ya sənəd əlavə et">＋<input key={mediaInputKey} type="file" accept="image/jpeg,image/png,image/webp,image/gif,video/mp4,video/webm,application/pdf,text/plain,.doc,.docx,.xls,.xlsx" onChange={sendMedia} disabled={mediaBusy} /></label><input value={draft} onChange={(e) => setDraft(e.target.value)} placeholder={mediaBusy ? "Fayl göndərilir..." : t.message}/><button type="button" className="composer-tool emoji" title="Emoji" onClick={() => setDraft((value) => value + " 😊")}>☺</button><button className="send-button" disabled={!draft.trim()} aria-label={t.send}>➤</button></form>
         </> : <div className="welcome-empty"><div className="welcome-emblem">d</div><h1>Dinogram</h1><p>{t.select}</p><button onClick={() => setShowSearch(true)}>＋ {t.newChat}</button><div className="wall-decoration">✳　✧　❋　✦　✳</div></div>}
       </section>
       {profileEditorOpen && <div className="modal-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) setProfileEditorOpen(false); }}>
