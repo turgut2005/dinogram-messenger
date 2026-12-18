@@ -150,3 +150,13 @@ button{cursor:pointer}
 .reaction-chip small{font-size:10px;font-weight:700;color:#287c60}
 .message-line.own .reaction-chip{background:rgba(255,255,255,.9)}
 .message-line.own .reaction-chip.selected{background:#c9f3df;border-color:#32a879}
+
+
+/* Telegram-like reply context and per-message actions */
+.message-actions{display:flex;flex-wrap:wrap;gap:5px;margin:2px 4px 8px;opacity:.82}
+.message-actions button{border:0;background:rgba(255,255,255,.76);color:#28785e;border-radius:999px;padding:4px 9px;font-size:11px;font-weight:600;cursor:pointer}
+.message-actions button:active{transform:scale(.97)}
+.reply-preview{border-left:3px solid #32aa7e;background:rgba(39,164,119,.09);border-radius:5px;padding:6px 9px;margin:0 0 7px;font-size:12px;color:#28785e;max-width:100%;overflow-wrap:anywhere}
+.composer-context{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:0 12px 7px;padding:8px 12px;border-left:3px solid #32aa7e;border-radius:8px;background:#e4f8ef;color:#246f55;font-size:12px}
+.composer-context span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.composer-context button{border:0;background:transparent;color:inherit;font-size:20px;cursor:pointer}
