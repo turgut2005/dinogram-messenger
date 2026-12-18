@@ -43,3 +43,51 @@ jobs:
           path: android/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
           retention-days: 14
+      - name: Build signed release APK when signing secrets are configured
+        id: release
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          if [ -z "$ANDROID_KEYSTORE_BASE64" ] || [ -z "$ANDROID_KEYSTORE_PASSWORD" ] || [ -z "$ANDROID_KEY_ALIAS" ] || [ -z "$ANDROID_KEY_PASSWORD" ]; then
+            echo "release_built=false" >> "$GITHUB_OUTPUT"
+            echo "Release signing secrets are not configured; debug APK only."
+            exit 0
+          fi
+
+          echo "$ANDROID_KEYSTORE_BASE64" | base64 --decode > android/app/dinogram-release.jks
+          python3 - <<'PY'
+          from pathlib import Path
+          path = Path("android/app/build.gradle")
+          source = path.read_text()
+          signing = """
+              signingConfigs {
+                  release {
+                      storeFile file("dinogram-release.jks")
+                      storePassword System.getenv("ANDROID_KEYSTORE_PASSWORD")
+                      keyAlias System.getenv("ANDROID_KEY_ALIAS")
+                      keyPassword System.getenv("ANDROID_KEY_PASSWORD")
+                  }
+              }
+
+          """
+          if "signingConfigs {" not in source:
+              source = source.replace("    buildTypes {", signing + "    buildTypes {", 1)
+          if "signingConfig signingConfigs.release" not in source:
+              source = source.replace("        release {", "        release {\n            signingConfig signingConfigs.release", 1)
+          path.write_text(source)
+          PY
+          cd android
+          ./gradlew assembleRelease
+          cd ..
+          echo "release_built=true" >> "$GITHUB_OUTPUT"
+      - name: Upload signed release APK
+        if: steps.release.outputs.release_built == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: dinogram-release-apk
+          path: android/app/build/outputs/apk/release/app-release.apk
+          if-no-files-found: error
+          retention-days: 30
