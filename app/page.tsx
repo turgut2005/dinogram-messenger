@@ -25,6 +25,8 @@ type ChatMessage = {
   attachment_name?: string;
 };
 
+type MessageReaction = { message_id: string; user_id: string; reaction: string };
+
 type Conversation = {
   id: string;
   title: string | null;
@@ -81,6 +83,7 @@ export default function Home() {
   const [conversations, setConversations] = useState<Conversation[]>([]);
   const [selected, setSelected] = useState<Conversation | null>(null);
   const [messages, setMessages] = useState<ChatMessage[]>([]);
+  const [reactions, setReactions] = useState<MessageReaction[]>([]);
   const [draft, setDraft] = useState("");
   const [search, setSearch] = useState("");
   const [people, setPeople] = useState<Profile[]>([]);
@@ -162,6 +165,29 @@ export default function Home() {
       }).subscribe();
     return () => { alive = false; void supabase.removeChannel(channel); };
   }, [supabase, selected, user]);
+
+  useEffect(() => {
+    if (!supabase || !selected || messages.length === 0) { setReactions([]); return; }
+    let alive = true;
+    const ids = messages.map((message) => message.id);
+    void supabase.from("message_reactions").select("message_id,user_id,reaction").in("message_id", ids)
+      .then(({ data, error }) => { if (alive && !error) setReactions((data || []) as MessageReaction[]); });
+    return () => { alive = false; };
+  }, [supabase, selected, messages.map((message) => message.id).join("|")]);
+
+  async function toggleReaction(messageId: string, emoji: string) {
+    if (!supabase || !user) return;
+    const existing = reactions.find((item) => item.message_id === messageId && item.user_id === user.id && item.reaction === emoji);
+    if (existing) {
+      const { error } = await supabase.from("message_reactions").delete().eq("message_id", messageId).eq("user_id", user.id).eq("reaction", emoji);
+      if (error) { setNotice(error.message); return; }
+      setReactions((current) => current.filter((item) => !(item.message_id === messageId && item.user_id === user.id && item.reaction === emoji)));
+    } else {
+      const { data, error } = await supabase.from("message_reactions").insert({ message_id: messageId, user_id: user.id, reaction: emoji }).select("message_id,user_id,reaction").single();
+      if (error) { setNotice(error.message); return; }
+      if (data) setReactions((current) => [...current, data as MessageReaction]);
+    }
+  }
 
   const activeTitle = useMemo(() => selected?.title || t.chats, [selected, t.chats]);
 
@@ -380,7 +406,7 @@ export default function Home() {
       <section className={selected ? "chat-area" : "chat-area chat-empty"}>
         {selected ? <>
           <header className="chat-header"><button className="back-button" onClick={() => { setMessages([]); setSelected(null); }}>{t.back}</button><div className="avatar header-avatar">{initials({ display_name: selectedOther })}</div><div className="header-copy"><strong>{activeTitle}</strong><span><i/> {t.online}</span></div><div className="call-actions"><button title="Voice call" onClick={() => setNotice("Səsli zəng funksiyası növbəti mərhələdə əlavə olunacaq.")}>⌕</button><button title="Video call" onClick={() => setNotice("Video zəng funksiyası növbəti mərhələdə əlavə olunacaq.")}>▣</button></div></header>
-          <div className="message-wall"><div className="wall-date">DINOGRAM · PRIVATE CHAT</div>{messages.map((message) => <div key={message.id} className={message.sender_id === user.id ? "message-line own" : "message-line"}><div className="bubble">{["image", "video", "file"].includes(message.message_type) ? <div className="message-attachment">{message.message_type === "image" && message.attachment_url ? <a href={message.attachment_url} target="_blank" rel="noreferrer"><img src={message.attachment_url} alt={message.attachment_name || "Shared image"} /></a> : message.message_type === "video" && message.attachment_url ? <video src={message.attachment_url} controls playsInline /> : null}<a className="attachment-download" href={message.attachment_url || "#"} target="_blank" rel="noreferrer" download={message.attachment_name}>{message.attachment_name || "Fayl yüklənir..."}</a></div> : message.body}<time>{new Date(message.created_at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}{message.sender_id === user.id ? "  ✓" : ""}</time></div></div>)}{messages.length === 0 && <div className="first-message"><span>✳</span><b>Say hello!</b><small>Your conversation starts here.</small></div>}</div>
+          <div className="message-wall"><div className="wall-date">DINOGRAM · PRIVATE CHAT</div>{messages.map((message) => <div key={message.id} className={message.sender_id === user.id ? "message-line own" : "message-line"}><div className="bubble">{["image", "video", "file"].includes(message.message_type) ? <div className="message-attachment">{message.message_type === "image" && message.attachment_url ? <a href={message.attachment_url} target="_blank" rel="noreferrer"><img src={message.attachment_url} alt={message.attachment_name || "Shared image"} /></a> : message.message_type === "video" && message.attachment_url ? <video src={message.attachment_url} controls playsInline /> : null}<a className="attachment-download" href={message.attachment_url || "#"} target="_blank" rel="noreferrer" download={message.attachment_name}>{message.attachment_name || "Fayl yüklənir..."}</a></div> : message.body}<time>{new Date(message.created_at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}{message.sender_id === user.id ? "  ✓" : ""}</time><div className="message-reactions">{["👍","❤️","😂","🔥"].map((emoji) => { const matches = reactions.filter((item) => item.message_id === message.id && item.reaction === emoji); return <button key={emoji} type="button" className={matches.some((item) => item.user_id === user.id) ? "reaction-chip selected" : "reaction-chip"} onClick={() => void toggleReaction(message.id, emoji)} aria-label={"React "+emoji}>{emoji}{matches.length > 0 && <small>{matches.length}</small>}</button>; })}</div></div></div>)}{messages.length === 0 && <div className="first-message"><span>✳</span><b>Say hello!</b><small>Your conversation starts here.</small></div>}</div>
           {notice && <div className="inline-notice">{notice}<button onClick={() => setNotice("")}>×</button></div>}
           <form className="composer" onSubmit={sendMessage}><label className="composer-tool attach-label" title="Şəkil, video və ya sənəd əlavə et">＋<input key={mediaInputKey} type="file" accept="image/jpeg,image/png,image/webp,image/gif,video/mp4,video/webm,application/pdf,text/plain,.doc,.docx,.xls,.xlsx" onChange={sendMedia} disabled={mediaBusy} /></label><input value={draft} onChange={(e) => setDraft(e.target.value)} placeholder={mediaBusy ? "Fayl göndərilir..." : t.message}/><button type="button" className="composer-tool emoji" title="Emoji" onClick={() => setDraft((value) => value + " 😊")}>☺</button><button className="send-button" disabled={!draft.trim()} aria-label={t.send}>➤</button></form>
         </> : <div className="welcome-empty"><div className="welcome-emblem">d</div><h1>Dinogram</h1><p>{t.select}</p><button onClick={() => setShowSearch(true)}>＋ {t.newChat}</button><div className="wall-decoration">✳　✧　❋　✦　✳</div></div>}
