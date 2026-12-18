@@ -115,6 +115,8 @@ export default function Home() {
 
   useEffect(() => {
     if (!user) return;
+    // These functions perform asynchronous Supabase reads; state updates occur only after the requests resolve.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     void loadProfile(user);
     void loadConversations();
   }, [user, loadProfile, loadConversations]);
