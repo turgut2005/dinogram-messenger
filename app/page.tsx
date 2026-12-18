@@ -49,7 +49,7 @@ const copy = {
 
 type Language = keyof typeof copy;
 
-function initials(profile?: Profile | null) {
+function initials(profile?: Partial<Profile> | null) {
   const text = profile?.display_name || profile?.username || "D";
   return text.slice(0, 1).toUpperCase();
 }
