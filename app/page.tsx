@@ -49,6 +49,15 @@ const copy = {
 
 type Language = keyof typeof copy;
 
+const profileLabels = {
+  az: { edit: "Profili redaktə et", display: "Görünən ad", username: "İstifadəçi adı", bio: "Haqqımda", language: "Tətbiqin dili", save: "Yadda saxla", cancel: "Ləğv et", saved: "Profil yeniləndi.", invalid: "İstifadəçi adı 3–24 simvol olmalı, hərf, rəqəm və alt xətdən ibarət olmalıdır." },
+  uz: { edit: "Profilni tahrirlash", display: "Ko‘rinadigan ism", username: "Foydalanuvchi nomi", bio: "Men haqimda", language: "Ilova tili", save: "Saqlash", cancel: "Bekor qilish", saved: "Profil yangilandi.", invalid: "Foydalanuvchi nomi 3–24 belgi bo‘lib, harf, raqam va pastki chiziqdan iborat bo‘lishi kerak." },
+  tr: { edit: "Profili düzenle", display: "Görünen ad", username: "Kullanıcı adı", bio: "Hakkımda", language: "Uygulama dili", save: "Kaydet", cancel: "Vazgeç", saved: "Profil güncellendi.", invalid: "Kullanıcı adı 3–24 karakter olmalı; harf, rakam ve alt çizgi içermelidir." },
+  en: { edit: "Edit profile", display: "Display name", username: "Username", bio: "Bio", language: "App language", save: "Save changes", cancel: "Cancel", saved: "Profile updated.", invalid: "Username must be 3–24 characters using letters, numbers, or underscores." },
+  ru: { edit: "Изменить профиль", display: "Отображаемое имя", username: "Имя пользователя", bio: "О себе", language: "Язык приложения", save: "Сохранить", cancel: "Отмена", saved: "Профиль обновлён.", invalid: "Имя пользователя: 3–24 символа, только буквы, цифры и подчёркивание." },
+  ar: { edit: "تعديل الملف الشخصي", display: "الاسم الظاهر", username: "اسم المستخدم", bio: "نبذة عني", language: "لغة التطبيق", save: "حفظ", cancel: "إلغاء", saved: "تم تحديث الملف الشخصي.", invalid: "يجب أن يتكون اسم المستخدم من 3 إلى 24 حرفاً أو رقماً أو شرطة سفلية." }
+} as const;
+
 function initials(profile?: Partial<Profile> | null) {
   const text = profile?.display_name || profile?.username || "D";
   return text.slice(0, 1).toUpperCase();
@@ -73,13 +82,24 @@ export default function Home() {
   const [search, setSearch] = useState("");
   const [people, setPeople] = useState<Profile[]>([]);
   const [showSearch, setShowSearch] = useState(false);
+  const [profileEditorOpen, setProfileEditorOpen] = useState(false);
+  const [profileDisplayName, setProfileDisplayName] = useState("");
+  const [profileUsername, setProfileUsername] = useState("");
+  const [profileBio, setProfileBio] = useState("");
+  const [profileLanguage, setProfileLanguage] = useState<Language>("az");
+  const [profileSaving, setProfileSaving] = useState(false);
+  const pl = profileLabels[language];
 
   const rtl = language === "ar";
 
   const loadProfile = useCallback(async (current: User) => {
     if (!supabase) return;
     const { data } = await supabase.from("profiles").select("*").eq("id", current.id).maybeSingle();
-    if (data) setProfile(data as Profile);
+    if (data) {
+      setProfile(data as Profile);
+      const savedLanguage = (data.preferred_language || "az") as Language;
+      if (savedLanguage in copy) setLanguage(savedLanguage);
+    }
     else {
       const fallback = { id: current.id, display_name: current.user_metadata?.display_name || current.email?.split("@")[0] || "Dinogram user", preferred_language: language };
       const { data: created } = await supabase.from("profiles").upsert(fallback).select("*").single();
@@ -196,6 +216,44 @@ export default function Home() {
     void loadConversations();
   }
 
+  function openProfileEditor() {
+    setProfileDisplayName(profile?.display_name || "");
+    setProfileUsername(profile?.username || "");
+    setProfileBio(profile?.bio || "");
+    setProfileLanguage(language);
+    setNotice("");
+    setProfileEditorOpen(true);
+  }
+
+  async function saveProfile(event: FormEvent) {
+    event.preventDefault();
+    if (!supabase || !user) return;
+    const username = profileUsername.trim().toLowerCase();
+    if (username && !/^[a-z0-9_]{3,24}$/.test(username)) {
+      setNotice(pl.invalid);
+      return;
+    }
+    setProfileSaving(true);
+    setNotice("");
+    const updates = {
+      display_name: profileDisplayName.trim().slice(0, 60) || null,
+      username: username || null,
+      bio: profileBio.trim().slice(0, 160),
+      preferred_language: profileLanguage,
+      updated_at: new Date().toISOString()
+    };
+    const { data, error } = await supabase.from("profiles").update(updates).eq("id", user.id).select("*").single();
+    setProfileSaving(false);
+    if (error) {
+      setNotice(error.code === "23505" ? "Bu istifadəçi adı artıq götürülüb." : error.message);
+      return;
+    }
+    setProfile(data as Profile);
+    setLanguage(profileLanguage);
+    setProfileEditorOpen(false);
+    setNotice(profileLabels[profileLanguage].saved);
+  }
+
   async function signOut() {
     await supabase?.auth.signOut();
     setUser(null);
@@ -233,7 +291,7 @@ export default function Home() {
     <main className="messenger" dir={rtl ? "rtl" : "ltr"}>
       <aside className={selected ? "sidebar mobile-hidden" : "sidebar"}>
         <header className="side-header"><div className="brand-lockup"><span className="brand-small">d</span><span>Dinogram</span></div><div className="side-actions"><button title={t.newChat} onClick={() => setShowSearch(!showSearch)}>＋</button><button title={t.logout} onClick={signOut}>↗</button></div></header>
-        <div className="side-profile"><div className="avatar">{initials(profile)}</div><div className="profile-copy"><strong>{profile?.display_name || user.email}</strong><span>@{profile?.username || "dinogram_user"}</span></div><span className="online-dot"/></div>
+        <button type="button" className="side-profile profile-open" onClick={openProfileEditor} aria-label={pl.edit}><div className="avatar">{initials(profile)}</div><div className="profile-copy"><strong>{profile?.display_name || user.email}</strong><span>@{profile?.username || "dinogram_user"}</span></div><span className="online-dot"/><span className="profile-edit-hint">✎</span></button>
         <div className="sidebar-title">{t.chats}<span>{conversations.length}</span></div>
         {showSearch && <div className="search-panel"><input value={search} onChange={(e) => void findPeople(e.target.value)} placeholder={t.search}/>{people.map((person) => <button className="person-result" key={person.id} onClick={() => void startConversation(person)}><span className="avatar small">{initials(person)}</span><span><b>{person.display_name || person.username}</b><small>@{person.username || "user"}</small></span></button>)}{search.length > 1 && people.length === 0 && <small className="no-results">{t.noUser}</small>}</div>}
         <div className="chat-list">{conversations.map((chat) => <button key={chat.id} className={selected?.id === chat.id ? "chat-row active" : "chat-row"} onClick={() => { setMessages([]); setSelected(chat); }}><span className="avatar">{initials({ display_name: chat.title || "D" })}</span><span className="chat-row-copy"><b>{chat.title || "Private conversation"}</b><small>{new Date(chat.updated_at).toLocaleDateString()}</small></span><span className="chat-arrow">›</span></button>)}{conversations.length === 0 && <div className="empty-sidebar"><div className="empty-icon">✳</div><b>{t.empty}</b><p>{t.emptySub}</p><button onClick={() => setShowSearch(true)}>{t.newChat}</button></div>}</div>
@@ -247,6 +305,19 @@ export default function Home() {
           <form className="composer" onSubmit={sendMessage}><button type="button" className="composer-tool" title="Attach file" onClick={() => setNotice("Fayl, şəkil və səs göndərmə növbəti mərhələdə əlavə olunacaq.")}>＋</button><input value={draft} onChange={(e) => setDraft(e.target.value)} placeholder={t.message}/><button type="button" className="composer-tool emoji" title="Emoji" onClick={() => setDraft((value) => value + " 😊")}>☺</button><button className="send-button" disabled={!draft.trim()} aria-label={t.send}>➤</button></form>
         </> : <div className="welcome-empty"><div className="welcome-emblem">d</div><h1>Dinogram</h1><p>{t.select}</p><button onClick={() => setShowSearch(true)}>＋ {t.newChat}</button><div className="wall-decoration">✳　✧　❋　✦　✳</div></div>}
       </section>
+      {profileEditorOpen && <div className="modal-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) setProfileEditorOpen(false); }}>
+        <section className="profile-modal" role="dialog" aria-modal="true" aria-labelledby="profile-modal-title" dir={rtl ? "rtl" : "ltr"}>
+          <div className="profile-modal-heading"><div><span className="eyebrow">DINOGRAM</span><h2 id="profile-modal-title">{pl.edit}</h2></div><button type="button" onClick={() => setProfileEditorOpen(false)} aria-label="Close">×</button></div>
+          <form onSubmit={saveProfile} className="profile-form">
+            <label>{pl.display}<input value={profileDisplayName} onChange={(event) => setProfileDisplayName(event.target.value)} maxLength={60} placeholder={user.email || "Dinogram user"} /></label>
+            <label>{pl.username}<div className="username-input"><span>@</span><input value={profileUsername} onChange={(event) => setProfileUsername(event.target.value.replace(/^@/, ""))} maxLength={24} autoCapitalize="none" autoCorrect="off" placeholder="username" /></div><small>3–24 · a–z, 0–9, _</small></label>
+            <label>{pl.bio}<textarea value={profileBio} onChange={(event) => setProfileBio(event.target.value)} maxLength={160} rows={3} placeholder={pl.bio} /></label>
+            <label>{pl.language}<select value={profileLanguage} onChange={(event) => setProfileLanguage(event.target.value as Language)}>{languages.map((item) => <option key={item.code} value={item.code}>{item.title}</option>)}</select></label>
+            {notice && <p className="notice">{notice}</p>}
+            <div className="profile-form-actions"><button type="button" className="secondary-button" onClick={() => setProfileEditorOpen(false)}>{pl.cancel}</button><button className="primary-button" disabled={profileSaving}>{profileSaving ? t.loading : pl.save}</button></div>
+          </form>
+        </section>
+      </div>}
     </main>
   );
 }
