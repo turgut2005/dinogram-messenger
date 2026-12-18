@@ -188,3 +188,23 @@ button{cursor:pointer}
 @keyframes dinogram-record-pulse {
   50% { box-shadow: 0 0 0 6px rgba(200, 50, 50, .12); }
 }
+
+
+/* Dinogram chat wallpaper: soft mint with a delicate white ornamental snowflake pattern */
+.message-wall {
+  background-color: #e8f5ec;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='112' height='112' viewBox='0 0 112 112'%3E%3Cg fill='none' stroke='%23ffffff' stroke-width='1.35' stroke-linecap='round' stroke-linejoin='round' opacity='.78'%3E%3Cpath d='M28 13v30M13 28h30M17.4 17.4l21.2 21.2m0-21.2L17.4 38.6M28 13l-4 5m4-5 4 5M28 43l-4-5m4 5 4-5M13 28l5-4m-5 4 5 4M43 28l-5-4m5 4-5 4'/%3E%3Cpath d='M82 64v30M67 79h30M71.4 68.4l21.2 21.2m0-21.2L71.4 89.6M82 64l-4 5m4-5 4 5M82 94l-4-5m4 5 4-5M67 79l5-4m-5 4 5 4M97 79l-5-4m5 4-5 4'/%3E%3Cpath d='M84 13l2.2 5.8L92 21l-5.8 2.2L84 29l-2.2-5.8L76 21l5.8-2.2zM29 79l2.2 5.8L37 87l-5.8 2.2L29 95l-2.2-5.8L21 87l5.8-2.2z'/%3E%3C/g%3E%3C/svg%3E"),
+    linear-gradient(135deg, #eaf7ef, #e0f1e6);
+  background-size: 112px 112px, 100% 100%;
+  background-position: 0 0, 0 0;
+}
+.message-wall:before {
+  background-image: radial-gradient(circle at 20% 30%, #ffffff55 0 2px, transparent 3px), radial-gradient(circle at 80% 65%, #ffffff55 0 2px, transparent 3px);
+  opacity: .35;
+}
+.chat-empty {
+  background-color: #e8f5ec;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='112' height='112' viewBox='0 0 112 112'%3E%3Cg fill='none' stroke='%23ffffff' stroke-width='1.35' stroke-linecap='round' stroke-linejoin='round' opacity='.78'%3E%3Cpath d='M28 13v30M13 28h30M17.4 17.4l21.2 21.2m0-21.2L17.4 38.6M28 13l-4 5m4-5 4 5M28 43l-4-5m4 5 4-5M13 28l5-4m-5 4 5 4M43 28l-5-4m5 4-5 4'/%3E%3Cpath d='M82 64v30M67 79h30M71.4 68.4l21.2 21.2m0-21.2L71.4 89.6M82 64l-4 5m4-5 4 5M82 94l-4-5m4 5 4-5M67 79l5-4m-5 4 5 4M97 79l-5-4m5 4-5 4'/%3E%3Cpath d='M84 13l2.2 5.8L92 21l-5.8 2.2L84 29l-2.2-5.8L76 21l5.8-2.2zM29 79l2.2 5.8L37 87l-5.8 2.2L29 95l-2.2-5.8L21 87l5.8-2.2z'/%3E%3C/g%3E%3C/svg%3E"),
+    linear-gradient(135deg, #eaf7ef, #e0f1e6);
+  background-size: 112px 112px, 100% 100%;
+}
