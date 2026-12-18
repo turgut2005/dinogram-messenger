@@ -178,7 +178,7 @@ export default function Home() {
     if (error || !conversation) { setNotice(error?.message || "Söhbət yaradıla bilmədi."); setBusy(false); return; }
     const { error: memberError } = await supabase.from("conversation_participants").insert([{ conversation_id: conversation.id, user_id: user.id, role: "owner" }, { conversation_id: conversation.id, user_id: person.id, role: "member" }]);
     if (memberError) { setNotice(memberError.message); setBusy(false); return; }
-    const newConversation = conversation as Conversation;
+    const newConversation = { ...(conversation as Conversation), title: person.display_name || person.username || "Dinogram user" };
     setConversations((current) => [newConversation, ...current]);
     setSelected(newConversation); setShowSearch(false); setPeople([]); setSearch(""); setBusy(false);
   }
@@ -191,7 +191,6 @@ export default function Home() {
     const { data, error } = await supabase.from("messages").insert({ conversation_id: selected.id, sender_id: user.id, message_type: "text", body }).select("*").single();
     if (error) { setDraft(body); setNotice(error.message); return; }
     if (data) setMessages((current) => current.some((item) => item.id === data.id) ? current : [...current, data as ChatMessage]);
-    await supabase.from("conversations").update({ updated_at: new Date().toISOString() }).eq("id", selected.id);
     void loadConversations();
   }
 
