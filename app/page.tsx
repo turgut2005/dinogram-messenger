@@ -1,6 +1,7 @@
 "use client";
 
 import { FormEvent, useCallback, useEffect, useMemo, useState } from "react";
+import Image from "next/image";
 import { getSupabase } from "@/lib/supabase";
 import type { User } from "@supabase/supabase-js";
 
@@ -88,6 +89,7 @@ export default function Home() {
   const [profileBio, setProfileBio] = useState("");
   const [profileLanguage, setProfileLanguage] = useState<Language>("az");
   const [profileSaving, setProfileSaving] = useState(false);
+  const [avatarFile, setAvatarFile] = useState<File | null>(null);
   const pl = profileLabels[language];
 
   const rtl = language === "ar";
@@ -235,19 +237,45 @@ export default function Home() {
     }
     setProfileSaving(true);
     setNotice("");
+    let avatarUrl = profile?.avatar_url || null;
+    let uploadedAvatarPath: string | null = null;
+    if (avatarFile) {
+      const extensions: Record<string, string> = { "image/jpeg": "jpg", "image/png": "png", "image/webp": "webp", "image/gif": "gif" };
+      if (!extensions[avatarFile.type] || avatarFile.size > 2 * 1024 * 1024) {
+        setProfileSaving(false);
+        setNotice("Şəkil JPG, PNG, WEBP və ya GIF olmalı, ölçüsü 2 MB-dan çox olmamalıdır.");
+        return;
+      }
+      uploadedAvatarPath = `${user.id}/${crypto.randomUUID()}.${extensions[avatarFile.type]}`;
+      const { error: uploadError } = await supabase.storage.from("avatars").upload(uploadedAvatarPath, avatarFile, { cacheControl: "3600", upsert: false, contentType: avatarFile.type });
+      if (uploadError) {
+        setProfileSaving(false);
+        setNotice(uploadError.message);
+        return;
+      }
+      avatarUrl = supabase.storage.from("avatars").getPublicUrl(uploadedAvatarPath).data.publicUrl;
+    }
     const updates = {
       display_name: profileDisplayName.trim().slice(0, 60) || null,
       username: username || null,
       bio: profileBio.trim().slice(0, 160),
       preferred_language: profileLanguage,
+      avatar_url: avatarUrl,
       updated_at: new Date().toISOString()
     };
     const { data, error } = await supabase.from("profiles").update(updates).eq("id", user.id).select("*").single();
     setProfileSaving(false);
     if (error) {
+      if (uploadedAvatarPath) await supabase.storage.from("avatars").remove([uploadedAvatarPath]);
       setNotice(error.code === "23505" ? "Bu istifadəçi adı artıq götürülüb." : error.message);
       return;
     }
+    const storagePrefix = `${process.env.NEXT_PUBLIC_SUPABASE_URL}/storage/v1/object/public/avatars/`;
+    const previousAvatarPath = profile?.avatar_url?.startsWith(storagePrefix) ? decodeURIComponent(profile.avatar_url.slice(storagePrefix.length)) : null;
+    if (previousAvatarPath && previousAvatarPath.startsWith(`${user.id}/`) && previousAvatarPath !== uploadedAvatarPath) {
+      await supabase.storage.from("avatars").remove([previousAvatarPath]);
+    }
+    setAvatarFile(null);
     setProfile(data as Profile);
     setLanguage(profileLanguage);
     setProfileEditorOpen(false);
@@ -291,7 +319,7 @@ export default function Home() {
     <main className="messenger" dir={rtl ? "rtl" : "ltr"}>
       <aside className={selected ? "sidebar mobile-hidden" : "sidebar"}>
         <header className="side-header"><div className="brand-lockup"><span className="brand-small">d</span><span>Dinogram</span></div><div className="side-actions"><button title={t.newChat} onClick={() => setShowSearch(!showSearch)}>＋</button><button title={t.logout} onClick={signOut}>↗</button></div></header>
-        <button type="button" className="side-profile profile-open" onClick={openProfileEditor} aria-label={pl.edit}><div className="avatar">{initials(profile)}</div><div className="profile-copy"><strong>{profile?.display_name || user.email}</strong><span>@{profile?.username || "dinogram_user"}</span></div><span className="online-dot"/><span className="profile-edit-hint">✎</span></button>
+        <button type="button" className="side-profile profile-open" onClick={openProfileEditor} aria-label={pl.edit}><div className="avatar">{profile?.avatar_url ? <Image src={profile.avatar_url} alt="Profile" width={42} height={42} unoptimized className="avatar-image" /> : initials(profile)}</div><div className="profile-copy"><strong>{profile?.display_name || user.email}</strong><span>@{profile?.username || "dinogram_user"}</span></div><span className="online-dot"/><span className="profile-edit-hint">✎</span></button>
         <div className="sidebar-title">{t.chats}<span>{conversations.length}</span></div>
         {showSearch && <div className="search-panel"><input value={search} onChange={(e) => void findPeople(e.target.value)} placeholder={t.search}/>{people.map((person) => <button className="person-result" key={person.id} onClick={() => void startConversation(person)}><span className="avatar small">{initials(person)}</span><span><b>{person.display_name || person.username}</b><small>@{person.username || "user"}</small></span></button>)}{search.length > 1 && people.length === 0 && <small className="no-results">{t.noUser}</small>}</div>}
         <div className="chat-list">{conversations.map((chat) => <button key={chat.id} className={selected?.id === chat.id ? "chat-row active" : "chat-row"} onClick={() => { setMessages([]); setSelected(chat); }}><span className="avatar">{initials({ display_name: chat.title || "D" })}</span><span className="chat-row-copy"><b>{chat.title || "Private conversation"}</b><small>{new Date(chat.updated_at).toLocaleDateString()}</small></span><span className="chat-arrow">›</span></button>)}{conversations.length === 0 && <div className="empty-sidebar"><div className="empty-icon">✳</div><b>{t.empty}</b><p>{t.emptySub}</p><button onClick={() => setShowSearch(true)}>{t.newChat}</button></div>}</div>
@@ -309,6 +337,7 @@ export default function Home() {
         <section className="profile-modal" role="dialog" aria-modal="true" aria-labelledby="profile-modal-title" dir={rtl ? "rtl" : "ltr"}>
           <div className="profile-modal-heading"><div><span className="eyebrow">DINOGRAM</span><h2 id="profile-modal-title">{pl.edit}</h2></div><button type="button" onClick={() => setProfileEditorOpen(false)} aria-label="Close">×</button></div>
           <form onSubmit={saveProfile} className="profile-form">
+            <div className="avatar-upload-row"><div className="avatar avatar-preview">{profile?.avatar_url ? <Image src={profile.avatar_url} alt="Current profile photo" width={56} height={56} unoptimized className="avatar-image" /> : initials(profile)}</div><label className="avatar-file-label">Profil şəkli<input type="file" accept="image/png,image/jpeg,image/webp,image/gif" onChange={(event) => setAvatarFile(event.target.files?.[0] || null)} /></label><small>JPG, PNG, WEBP, GIF · 2 MB</small></div>
             <label>{pl.display}<input value={profileDisplayName} onChange={(event) => setProfileDisplayName(event.target.value)} maxLength={60} placeholder={user.email || "Dinogram user"} /></label>
             <label>{pl.username}<div className="username-input"><span>@</span><input value={profileUsername} onChange={(event) => setProfileUsername(event.target.value.replace(/^@/, ""))} maxLength={24} autoCapitalize="none" autoCorrect="off" placeholder="username" /></div><small>3–24 · a–z, 0–9, _</small></label>
             <label>{pl.bio}<textarea value={profileBio} onChange={(event) => setProfileBio(event.target.value)} maxLength={160} rows={3} placeholder={pl.bio} /></label>
